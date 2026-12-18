@@ -11,7 +11,7 @@ Anillo es una app para Android que ayuda a llevar la pauta del anillo anticoncep
 
 ## Dónde se guardan
 - **En tu móvil.** Todo se guarda en la memoria del teléfono. Las alarmas funcionan sin conexión.
-- **En tu cuenta de Google, solo si tú lo activas.** Con "Copia en Google Sheets", la app crea una hoja de cálculo en **tu** Google Drive y copia ahí esos datos. La hoja es tuya: solo tú decides con quién compartirla.
+- **En tu cuenta de Google, solo si tú lo activas.** Con "Copia en Google Sheets", la app crea una hoja de cálculo en **tu** Google Drive y copia ahí esos datos. Si cambias de móvil, puedes recuperarlos con "Restaurar desde la hoja". La hoja es tuya: solo tú decides con quién compartirla.
 
 ## Qué permiso pide a Google
 Solo el permiso `drive.file`: la app puede ver y modificar **únicamente la hoja que ella misma crea**. No puede ver el resto de tu Drive, tus correos ni tus contactos.
