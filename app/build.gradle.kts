@@ -15,7 +15,7 @@ val codigoVersion = nombreVersion.split(".").map { it.toIntOrNull() ?: 0 }
 
 // Clave de firma fija: el archivo está en el repo y la contraseña es un secreto de GitHub.
 // Sin la contraseña (por ejemplo en un PR) se firma con la clave debug.
-val claveFirma: String? = System.getenv("ANILLO_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val claveFirma: String? = System.getenv("ANILLO_KEY_PASSWORD")?.trim()?.takeIf { it.isNotEmpty() }
 
 android {
     namespace = "app.anillo"
