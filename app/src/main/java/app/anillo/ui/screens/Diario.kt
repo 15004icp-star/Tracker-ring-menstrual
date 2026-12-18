@@ -50,10 +50,10 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // Mismas columnas que la hoja DIARIO: sangrado, dolor, ánimo (0 = sin anotar), síntomas, relaciones, notas.
-private val SANGRADO = listOf("Nada", "Manchado", "Leve", "Normal", "Abundante")
-private val DOLOR = listOf("Nada", "Leve", "Moderado", "Fuerte")
-private val ANIMO = listOf("Muy mal", "Mal", "Normal", "Bien", "Muy bien")
-private val SINTOMAS = listOf(
+internal val SANGRADO = listOf("Nada", "Manchado", "Leve", "Normal", "Abundante")
+internal val DOLOR = listOf("Nada", "Leve", "Moderado", "Fuerte")
+internal val ANIMO = listOf("Muy mal", "Mal", "Normal", "Bien", "Muy bien")
+internal val SINTOMAS = listOf(
     "Dolor de cabeza", "Náuseas", "Pecho sensible", "Hinchazón", "Cansancio",
     "Flujo", "Molestia del anillo", "Acné", "Cambios de humor",
 )

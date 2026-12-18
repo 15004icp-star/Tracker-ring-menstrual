@@ -13,5 +13,6 @@ class AnilloApp : Application() {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply { description = getString(R.string.canal_avisos_desc) }
         getSystemService(NotificationManager::class.java).createNotificationChannel(canal)
+        app.anillo.sync.Sincronizar.cargar(this)
     }
 }

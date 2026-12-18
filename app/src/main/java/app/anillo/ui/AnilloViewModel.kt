@@ -13,10 +13,12 @@ import app.anillo.data.AjustesRepo
 import app.anillo.data.Anillo
 import app.anillo.data.AnilloDb
 import app.anillo.data.Incidencia
+import app.anillo.sync.Sincronizar
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -55,6 +57,11 @@ class AnilloViewModel(app: Application) : AndroidViewModel(app) {
             while (true) { _ahora.value = LocalDateTime.now(); delay(5_000) }
         }
         reprogramar()
+        // Cada vez que cambia algo en la base de datos, copia a Google Sheets (si está conectada).
+        // Room vuelve a emitir esta consulta con cualquier cambio en las tres tablas.
+        viewModelScope.launch {
+            dao.cambios().drop(1).collect { Sincronizar.programar(getApplication<Application>()) }
+        }
     }
 
     private fun reprogramar() = viewModelScope.launch { Alarmas.reprogramar(getApplication()) }
