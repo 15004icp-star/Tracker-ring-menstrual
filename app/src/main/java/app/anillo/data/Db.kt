@@ -84,6 +84,15 @@ interface AnilloDao {
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun guardar(e: EntradaDiario)
+
+    @Query("SELECT * FROM diario WHERE fecha = :fecha")
+    fun entrada(fecha: LocalDate): Flow<EntradaDiario?>
+
+    @Query("SELECT fecha FROM diario")
+    fun fechasDiario(): Flow<List<LocalDate>>
+
+    @Query("DELETE FROM diario WHERE fecha = :fecha")
+    suspend fun borrarEntrada(fecha: LocalDate)
 }
 
 @Database(entities = [Anillo::class, Incidencia::class, EntradaDiario::class], version = 1, exportSchema = true)

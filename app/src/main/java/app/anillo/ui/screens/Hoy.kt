@@ -46,7 +46,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @Composable
-fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit) {
+fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time.LocalDate) -> Unit) {
     val anillo by vm.anillo.collectAsState()
     val ahora by vm.ahora.collectAsState()
     val abierta by vm.incidenciaAbierta.collectAsState()
@@ -128,6 +128,11 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit) {
                 BotonPildora("Ya me lo he quitado", { vm.quitarAnillo(LocalDateTime.now().withSecond(0).withNano(0)) },
                     fondo = C.lila)
             }
+        }
+
+        val hayDiarioHoy = ahora.toLocalDate() in vm.fechasDiario.collectAsState().value
+        TextButton(onClick = { abrirDiario(ahora.toLocalDate()) }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (hayDiarioHoy) "VER EL DIARIO DE HOY" else "+  AÑADIR AL DIARIO", color = C.rosaOscuro, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp)
         }
 
         Tarjeta {

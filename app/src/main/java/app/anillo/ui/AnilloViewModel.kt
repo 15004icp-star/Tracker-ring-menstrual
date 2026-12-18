@@ -17,6 +17,7 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -34,6 +35,13 @@ class AnilloViewModel(app: Application) : AndroidViewModel(app) {
     val incidencias: StateFlow<List<Incidencia>> =
         dao.incidencias().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val ajustes: StateFlow<AjustesAvisos> = ajustesRepo.estado
+    val fechasDiario: StateFlow<Set<java.time.LocalDate>> =
+        dao.fechasDiario().map { it.toSet() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    fun entradaDiario(fecha: java.time.LocalDate) = dao.entrada(fecha)
+
+    fun guardarDiario(e: app.anillo.data.EntradaDiario) = viewModelScope.launch { dao.guardar(e) }
+    fun borrarDiario(fecha: java.time.LocalDate) = viewModelScope.launch { dao.borrarEntrada(fecha) }
 
     /** Reloj de la app: se actualiza cada 5 s para la cuenta atrás. */
     private val _ahora = MutableStateFlow(LocalDateTime.now())

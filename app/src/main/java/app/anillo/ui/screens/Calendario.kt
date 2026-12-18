@@ -2,6 +2,7 @@ package app.anillo.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,11 +50,12 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun PantallaCalendario(vm: AnilloViewModel) {
+fun PantallaCalendario(vm: AnilloViewModel, abrirDiario: (java.time.LocalDate) -> Unit) {
     val anillo by vm.anillo.collectAsState()
     val incidencias by vm.incidencias.collectAsState()
     val ahora by vm.ahora.collectAsState()
     val ajustes by vm.ajustes.collectAsState()
+    val conDiario by vm.fechasDiario.collectAsState()
     var mes by remember { mutableStateOf(YearMonth.now()) }
     val ctx = LocalContext.current
 
@@ -62,6 +64,7 @@ fun PantallaCalendario(vm: AnilloViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Calendario", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = C.tinta, modifier = Modifier.padding(horizontal = 8.dp))
+        Text("Toca un día para anotar en el diario.", fontSize = 13.sp, color = C.gris, modifier = Modifier.padding(horizontal = 8.dp))
 
         val a = anillo
         val marcas = if (a != null) vm.pauta.marcasDelMes(a.puestoEl, mes.year, mes.monthValue) else emptyMap()
@@ -91,7 +94,9 @@ fun PantallaCalendario(vm: AnilloViewModel) {
                 Row(Modifier.fillMaxWidth()) {
                     for (i in 0 until 7) {
                         val d = semana.getOrNull(i)
-                        Box(Modifier.weight(1f).height(56.dp), contentAlignment = Alignment.TopCenter) {
+                        var celda = Modifier.weight(1f).height(60.dp)
+                        if (d != null) celda = celda.clickable(onClickLabel = "Abrir el diario") { abrirDiario(d) }
+                        Box(celda, contentAlignment = Alignment.TopCenter) {
                             if (d != null) {
                                 val marca = marcas[d]
                                 val pasado = d.isBefore(hoy)
@@ -116,6 +121,7 @@ fun PantallaCalendario(vm: AnilloViewModel) {
                                         else -> ""
                                     }
                                     if (etiqueta.isNotEmpty()) Text(etiqueta, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = C.tinta)
+                                    else if (d in conDiario) Box(Modifier.padding(top = 4.dp).size(6.dp).background(C.rosaOscuro, CircleShape))
                                 }
                             }
                         }
@@ -125,7 +131,7 @@ fun PantallaCalendario(vm: AnilloViewModel) {
         }
 
         Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Leyenda(C.rosa, "Puesto"); Leyenda(C.lilaClaro, "Descanso"); Leyenda(C.ambar, "Incidencia")
+            Leyenda(C.rosa, "Puesto"); Leyenda(C.lilaClaro, "Descanso"); Leyenda(C.ambar, "Incidencia"); Leyenda(C.rosaOscuro, "Diario")
         }
 
         if (a != null) {
