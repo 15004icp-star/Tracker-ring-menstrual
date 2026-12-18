@@ -91,6 +91,13 @@ interface AnilloDao {
     @Query("SELECT fecha FROM diario")
     fun fechasDiario(): Flow<List<LocalDate>>
 
+    // Para la copia en Google Sheets: todo, y un aviso cada vez que algo cambia.
+    @Query("SELECT * FROM anillos ORDER BY puestoEl") suspend fun todosAnillos(): List<Anillo>
+    @Query("SELECT * FROM incidencias ORDER BY id") suspend fun todasIncidencias(): List<Incidencia>
+    @Query("SELECT * FROM diario ORDER BY fecha") suspend fun todoDiario(): List<EntradaDiario>
+    @Query("SELECT (SELECT COUNT(*) FROM anillos) + (SELECT COUNT(*) FROM incidencias) + (SELECT COUNT(*) FROM diario)")
+    fun cambios(): Flow<Int>
+
     @Query("DELETE FROM diario WHERE fecha = :fecha")
     suspend fun borrarEntrada(fecha: LocalDate)
 }

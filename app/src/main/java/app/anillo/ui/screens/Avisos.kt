@@ -3,7 +3,11 @@ package app.anillo.ui.screens
 import android.app.AlarmManager
 import android.content.Intent
 import android.os.Build
+import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +27,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import app.anillo.data.AjustesAvisos
+import app.anillo.sync.Sincronizar
+import kotlinx.coroutines.launch
 import app.anillo.ui.AnilloViewModel
 import app.anillo.ui.BotonPildora
 import app.anillo.ui.Tarjeta
@@ -91,6 +101,9 @@ fun PantallaAvisos(vm: AnilloViewModel, abrirAcercaDe: () -> Unit) {
             Interruptor("Comprobar que sigue puesto", "Cada mañana · 9:00", aj.comprobarCadaManana) { guardar(aj.copy(comprobarCadaManana = it)) }
         }
 
+        Seccion("COPIA EN GOOGLE SHEETS")
+        CopiaSheets()
+
         Seccion("LA APP")
         Grupo {
             Fila("Acerca de", "Versión ${app.anillo.BuildConfig.VERSION_NAME}  ›", abrirAcercaDe)
@@ -101,6 +114,63 @@ fun PantallaAvisos(vm: AnilloViewModel, abrirAcercaDe: () -> Unit) {
             fontSize = 12.sp, color = C.gris, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
         )
     }
+}
+
+@Composable
+private fun CopiaSheets() {
+    val ctx = LocalContext.current
+    val estado by Sincronizar.estado.collectAsState()
+    val alcance = rememberCoroutineScope()
+    var aviso by remember { mutableStateOf<String?>(null) }
+    val pantallaGoogle = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        aviso = if (Sincronizar.permisoConcedido(ctx, r.data)) null else "No se dio permiso. Puedes intentarlo otra vez."
+    }
+    val conectar: () -> Unit = {
+        aviso = null
+        alcance.launch {
+            try {
+                val pi = Sincronizar.pedirPermiso(ctx)
+                if (pi != null) pantallaGoogle.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            } catch (e: Exception) {
+                aviso = "No se pudo abrir Google: ${e.message}"
+            }
+        }
+    }
+
+    Grupo {
+        when (val e = estado) {
+            Sincronizar.Estado.Desconectada -> {
+                Fila("Conectar con Google", "›", conectar)
+            }
+            Sincronizar.Estado.HayQueVolverAEntrar -> {
+                Fila("Volver a conectar con Google", "›", conectar)
+            }
+            else -> {
+                val texto = when (e) {
+                    Sincronizar.Estado.Copiando -> "Copiando…"
+                    is Sincronizar.Estado.AlDia -> "Al día · ${e.cuando.format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", app.anillo.ui.ES))}"
+                    is Sincronizar.Estado.Error -> "Pendiente"
+                    else -> ""
+                }
+                Fila("Última copia", texto)
+                Sincronizar.urlHoja(ctx)?.let { url ->
+                    HorizontalDivider(color = C.linea)
+                    Fila("Abrir la hoja", "›") { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                }
+                HorizontalDivider(color = C.linea)
+                Fila("Copiar ahora", "›") { Sincronizar.programar(ctx, inmediata = true) }
+                HorizontalDivider(color = C.linea)
+                Fila("Dejar de copiar", "›") { Sincronizar.desconectar(ctx) }
+            }
+        }
+    }
+    val pie = aviso ?: when (val e = estado) {
+        Sincronizar.Estado.Desconectada -> "Guarda una copia de anillos, incidencias y diario en una hoja de cálculo de tu Google Drive. La app solo puede ver esa hoja."
+        Sincronizar.Estado.HayQueVolverAEntrar -> "Google pide que vuelvas a dar permiso para seguir copiando."
+        is Sincronizar.Estado.Error -> "${e.mensaje}. Se reintentará sola cuando haya conexión."
+        else -> "Cada cambio se copia solo en tu hoja de Google en unos segundos. Lo que manda es el móvil: lo que edites en la hoja se sobrescribe."
+    }
+    Text(pie, fontSize = 12.sp, color = C.gris, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = 8.dp))
 }
 
 @Composable
