@@ -1,0 +1,42 @@
+name: Publicar versión
+
+# Al subir una etiqueta v0.3.0 se compila la APK firmada y se publica como versión de GitHub.
+# El botón "Buscar actualización" de la app lee la última versión publicada aquí.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Comprobar la clave de firma
+        env:
+          ANILLO_KEY_PASSWORD: ${{ secrets.ANILLO_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANILLO_KEY_PASSWORD" ]; then
+            echo "::error::Falta el secreto ANILLO_KEY_PASSWORD: sin él la APK no se puede actualizar encima de la anterior."
+            exit 1
+          fi
+      - name: Tests del motor de la pauta
+        run: ./gradlew :core:test
+      - name: Compilar APK firmada
+        env:
+          ANILLO_KEY_PASSWORD: ${{ secrets.ANILLO_KEY_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ./gradlew :app:assembleRelease -PversionName="$VERSION"
+          cp app/build/outputs/apk/release/app-release.apk "anillo-$VERSION.apk"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: anillo-*.apk
+          generate_release_notes: true

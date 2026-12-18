@@ -40,7 +40,7 @@ import app.anillo.ui.hora
 import app.anillo.ui.theme.C
 
 @Composable
-fun PantallaAvisos(vm: AnilloViewModel) {
+fun PantallaAvisos(vm: AnilloViewModel, abrirAcercaDe: () -> Unit) {
     val aj by vm.ajustes.collectAsState()
     val ctx = LocalContext.current
     val guardar: (AjustesAvisos) -> Unit = { vm.guardarAjustes(it) }
@@ -89,6 +89,11 @@ fun PantallaAvisos(vm: AnilloViewModel) {
             Interruptor("Cuenta atrás de 3 h", "A falta de 30 min y al llegar a 3 h", aj.tresHoras) { guardar(aj.copy(tresHoras = it)) }
             HorizontalDivider(color = C.linea)
             Interruptor("Comprobar que sigue puesto", "Cada mañana · 9:00", aj.comprobarCadaManana) { guardar(aj.copy(comprobarCadaManana = it)) }
+        }
+
+        Seccion("LA APP")
+        Grupo {
+            Fila("Acerca de", "Versión ${app.anillo.BuildConfig.VERSION_NAME}  ›", abrirAcercaDe)
         }
 
         Text(
