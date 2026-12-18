@@ -14,9 +14,20 @@ Todo se guarda en el móvil (Room). La sincronización con Google Sheets queda p
 
 ## Cómo conseguir la APK
 
-Cada push a `main` compila la APK en GitHub Actions. En la pestaña **Actions**, abre la última
-ejecución de "Compilar APK" y descarga el artefacto `anillo-apk`. En el móvil, permite instalar
-apps de origen desconocido.
+- **Versiones publicadas**: en [Releases](../../releases) está la APK firmada de cada versión.
+  Desde la app, *Avisos › Acerca de › Buscar actualización* la descarga e instala.
+- **Publicar una versión nueva**: crea una etiqueta `vX.Y.Z` (por ejemplo `v0.3.0`) en `main`.
+  El workflow "Publicar versión" compila, firma y publica la APK.
+- **Cada push a `main`** compila también la APK (pestaña Actions, artefacto `anillo-apk`).
+
+### Firma
+
+Todas las versiones se firman con `keystore/anillo-release.p12`. Su contraseña es el secreto
+`ANILLO_KEY_PASSWORD` del repositorio. **Si se pierde, ninguna versión futura se podrá instalar
+encima de las anteriores**: guárdala en un gestor de contraseñas.
+
+El botón de actualizar consulta la API pública de GitHub: si el repositorio pasa a privado,
+deja de funcionar.
 
 ## Estructura
 

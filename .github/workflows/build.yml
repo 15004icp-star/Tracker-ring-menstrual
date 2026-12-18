@@ -19,8 +19,10 @@ jobs:
       - name: Tests del motor de la pauta
         run: ./gradlew :core:test
       - name: Compilar APK
-        run: ./gradlew :app:assembleDebug
+        env:
+          ANILLO_KEY_PASSWORD: ${{ secrets.ANILLO_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: anillo-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/release/*.apk

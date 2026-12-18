@@ -7,6 +7,15 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+// Versión: se pasa con -PversionName=0.3.0 (la saca el workflow de la etiqueta v0.3.0).
+val nombreVersion = (findProperty("versionName") as String?) ?: "0.2.0"
+val codigoVersion = nombreVersion.split(".").map { it.toIntOrNull() ?: 0 }
+    .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
+
+// Clave de firma fija: el archivo está en el repo y la contraseña es un secreto de GitHub.
+// Sin la contraseña (por ejemplo en un PR) se firma con la clave debug.
+val claveFirma: String? = System.getenv("ANILLO_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+
 android {
     namespace = "app.anillo"
     compileSdk = 35
@@ -15,20 +24,34 @@ android {
         applicationId = "app.anillo"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = codigoVersion
+        versionName = nombreVersion
+    }
+
+    signingConfigs {
+        create("release") {
+            storeFile = rootProject.file("keystore/anillo-release.p12")
+            storeType = "pkcs12"
+            storePassword = claveFirma
+            keyAlias = "anillo"
+            keyPassword = claveFirma
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = if (claveFirma != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
