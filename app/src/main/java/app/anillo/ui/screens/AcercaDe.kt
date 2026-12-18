@@ -130,10 +130,9 @@ fun PantallaAcercaDe(volver: () -> Unit) {
             fontSize = 12.sp, color = C.gris, lineHeight = 17.sp, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
         )
-        Text(
-            "Desarrollado por Hansc.FR 2026",
-            fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = C.rosaOscuro, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-        )
+        Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Desarrollado por Hansc.FR", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = C.rosaOscuro)
+            Text("© 2026", fontSize = 12.sp, color = C.gris, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
