@@ -1,0 +1,101 @@
+package app.anillo.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.anillo.alarm.Alarmas
+import app.anillo.core.Pauta
+import app.anillo.core.Regla
+import app.anillo.core.ReglaTresHoras
+import app.anillo.core.Veredicto
+import app.anillo.data.AjustesAvisos
+import app.anillo.data.AjustesRepo
+import app.anillo.data.Anillo
+import app.anillo.data.AnilloDb
+import app.anillo.data.Incidencia
+import java.time.LocalDateTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class AnilloViewModel(app: Application) : AndroidViewModel(app) {
+    private val dao = AnilloDb.get(app).dao()
+    private val ajustesRepo = AjustesRepo(app)
+
+    val pauta = Pauta()
+    val tresHoras = ReglaTresHoras()
+
+    val anillo: StateFlow<Anillo?> = dao.actual().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val incidenciaAbierta: StateFlow<Incidencia?> =
+        dao.incidenciaAbierta().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val incidencias: StateFlow<List<Incidencia>> =
+        dao.incidencias().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val ajustes: StateFlow<AjustesAvisos> = ajustesRepo.estado
+
+    /** Reloj de la app: se actualiza cada 5 s para la cuenta atrás. */
+    private val _ahora = MutableStateFlow(LocalDateTime.now())
+    val ahora: StateFlow<LocalDateTime> = _ahora
+
+    private val _veredicto = MutableStateFlow<Veredicto?>(null)
+    val ultimoVeredicto: StateFlow<Veredicto?> = _veredicto
+
+    init {
+        viewModelScope.launch {
+            while (true) { _ahora.value = LocalDateTime.now(); delay(5_000) }
+        }
+        reprogramar()
+    }
+
+    private fun reprogramar() = viewModelScope.launch { Alarmas.reprogramar(getApplication()) }
+
+    fun ponerAnillo(cuando: LocalDateTime) = viewModelScope.launch {
+        dao.insertarAnillo(Anillo(puestoEl = cuando))
+        Alarmas.reprogramar(getApplication())
+    }
+
+    fun corregirPuesto(cuando: LocalDateTime) = viewModelScope.launch {
+        val a = dao.actualAhora() ?: return@launch
+        dao.actualizarAnillo(a.copy(puestoEl = cuando))
+        Alarmas.reprogramar(getApplication())
+    }
+
+    fun quitarAnillo(cuando: LocalDateTime) = viewModelScope.launch {
+        val a = dao.actualAhora() ?: return@launch
+        dao.actualizarAnillo(a.copy(quitadoEl = cuando))
+        Alarmas.reprogramar(getApplication())
+    }
+
+    fun anilloFuera(desde: LocalDateTime) = viewModelScope.launch {
+        val a = dao.actualAhora() ?: return@launch
+        _veredicto.value = null
+        dao.insertarIncidencia(Incidencia(anilloId = a.id, fueraDesde = desde))
+        Alarmas.reprogramar(getApplication())
+    }
+
+    /** Cierra el episodio abierto y guarda qué regla aplicó. */
+    fun vueltoAPoner(huboRelaciones: Boolean, desconocido: Boolean = false) = viewModelScope.launch {
+        val a = dao.actualAhora() ?: return@launch
+        val ahora = LocalDateTime.now()
+        val abierta = dao.incidenciaAbiertaAhora()
+        val desde = if (desconocido) null else abierta?.fueraDesde
+        val v = tresHoras.evaluar(a.puestoEl, desde, ahora, huboRelaciones)
+        val registro = (abierta ?: Incidencia(anilloId = a.id, fueraDesde = null)).copy(
+            fueraDesde = desde,
+            reinsertadoEl = if (v.regla == Regla.R3 || v.regla == Regla.R4) null else ahora,
+            relacionesEnRiesgo = huboRelaciones,
+            regla = v.regla.name,
+            preservativoHasta = v.preservativoHasta,
+        )
+        if (abierta == null) dao.insertarIncidencia(registro) else dao.actualizarIncidencia(registro)
+        _veredicto.value = v
+        Alarmas.reprogramar(getApplication())
+    }
+
+    fun guardarAjustes(a: AjustesAvisos) {
+        ajustesRepo.guardar(a)
+        reprogramar()
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Anillo</string>
+    <string name="canal_avisos">Avisos del anillo</string>
+    <string name="canal_avisos_desc">Quitar y poner el anillo, y la cuenta atrás de 3 horas</string>
+</resources>
