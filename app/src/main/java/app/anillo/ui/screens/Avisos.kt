@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -122,6 +124,21 @@ private fun CopiaSheets() {
     val estado by Sincronizar.estado.collectAsState()
     val alcance = rememberCoroutineScope()
     var aviso by remember { mutableStateOf<String?>(null) }
+    var confirmar by remember { mutableStateOf(false) }
+    val restaurar: () -> Unit = {
+        confirmar = false
+        alcance.launch { aviso = Sincronizar.restaurar(ctx) ?: "Datos restaurados desde la hoja." }
+    }
+    if (confirmar) {
+        AlertDialog(
+            onDismissRequest = { confirmar = false },
+            title = { Text("¿Restaurar desde la hoja?") },
+            text = { Text("Los anillos, incidencias y diario de este móvil se sustituyen por los de tu hoja de Google. Lo que no esté en la hoja se pierde.") },
+            confirmButton = { TextButton(restaurar) { Text("Restaurar", color = C.rosaOscuro, fontWeight = FontWeight.ExtraBold) } },
+            dismissButton = { TextButton({ confirmar = false }) { Text("Cancelar", color = C.gris) } },
+            containerColor = Color.White,
+        )
+    }
     val pantallaGoogle = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
         aviso = if (Sincronizar.permisoConcedido(ctx, r.data)) null else "No se dio permiso. Puedes intentarlo otra vez."
     }
@@ -148,6 +165,8 @@ private fun CopiaSheets() {
             else -> {
                 val texto = when (e) {
                     Sincronizar.Estado.Copiando -> "Copiando…"
+                    Sincronizar.Estado.Restaurando -> "Restaurando…"
+                    Sincronizar.Estado.HayCopiaParaRestaurar -> "En pausa"
                     is Sincronizar.Estado.AlDia -> "Al día · ${e.cuando.format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", app.anillo.ui.ES))}"
                     is Sincronizar.Estado.Error -> "Pendiente"
                     else -> ""
@@ -158,7 +177,13 @@ private fun CopiaSheets() {
                     Fila("Abrir la hoja", "›") { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                 }
                 HorizontalDivider(color = C.linea)
-                Fila("Copiar ahora", "›") { Sincronizar.programar(ctx, inmediata = true) }
+                if (e == Sincronizar.Estado.HayCopiaParaRestaurar) {
+                    Fila("Restaurar mis datos de la hoja", "›") { confirmar = true }
+                } else {
+                    Fila("Copiar ahora", "›") { Sincronizar.programar(ctx, inmediata = true) }
+                    HorizontalDivider(color = C.linea)
+                    Fila("Restaurar desde la hoja", "›") { confirmar = true }
+                }
                 HorizontalDivider(color = C.linea)
                 Fila("Dejar de copiar", "›") { Sincronizar.desconectar(ctx) }
             }
@@ -166,6 +191,7 @@ private fun CopiaSheets() {
     }
     val pie = aviso ?: when (val e = estado) {
         Sincronizar.Estado.Desconectada -> "Guarda una copia de anillos, incidencias y diario en una hoja de cálculo de tu Google Drive. La app solo puede ver esa hoja."
+        Sincronizar.Estado.HayCopiaParaRestaurar -> "Tu hoja de Google tiene datos y este móvil está vacío. Restáuralos para seguir; mientras tanto la copia está en pausa para no borrar nada."
         Sincronizar.Estado.HayQueVolverAEntrar -> "Google pide que vuelvas a dar permiso para seguir copiando."
         is Sincronizar.Estado.Error -> "${e.mensaje}. Se reintentará sola cuando haya conexión."
         else -> "Cada cambio se copia solo en tu hoja de Google en unos segundos. Lo que manda es el móvil: lo que edites en la hoja se sobrescribe."

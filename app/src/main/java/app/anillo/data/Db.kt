@@ -98,6 +98,14 @@ interface AnilloDao {
     @Query("SELECT (SELECT COUNT(*) FROM anillos) + (SELECT COUNT(*) FROM incidencias) + (SELECT COUNT(*) FROM diario)")
     fun cambios(): Flow<Int>
 
+    // Para restaurar desde la hoja.
+    @Query("DELETE FROM anillos") suspend fun borrarAnillos()
+    @Query("DELETE FROM incidencias") suspend fun borrarIncidencias()
+    @Query("DELETE FROM diario") suspend fun borrarDiario()
+    @Insert suspend fun insertarAnillos(a: List<Anillo>)
+    @Insert suspend fun insertarIncidencias(i: List<Incidencia>)
+    @Insert suspend fun insertarDiario(e: List<EntradaDiario>)
+
     @Query("DELETE FROM diario WHERE fecha = :fecha")
     suspend fun borrarEntrada(fecha: LocalDate)
 }

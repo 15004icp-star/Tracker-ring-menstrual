@@ -10,7 +10,11 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.room.withTransaction
+import app.anillo.data.Anillo
 import app.anillo.data.AnilloDb
+import app.anillo.data.EntradaDiario
+import app.anillo.data.Incidencia
 import app.anillo.ui.screens.ANIMO
 import app.anillo.ui.screens.DOLOR
 import app.anillo.ui.screens.SANGRADO
@@ -21,6 +25,7 @@ import com.google.android.gms.common.api.Scope
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +53,9 @@ object Sincronizar {
         data object Copiando : Estado
         data class AlDia(val cuando: LocalDateTime) : Estado
         data class Error(val mensaje: String) : Estado
+        /** El móvil está vacío y la hoja tiene datos: no se copia encima hasta que ella decida. */
+        data object HayCopiaParaRestaurar : Estado
+        data object Restaurando : Estado
         /** Google pide que vuelva a dar permiso (lo revocó o cambió de cuenta). */
         data object HayQueVolverAEntrar : Estado
     }
@@ -66,6 +74,7 @@ object Sincronizar {
         _estado.value = when {
             !p.getBoolean("activa", false) -> Estado.Desconectada
             p.getBoolean("reentrar", false) -> Estado.HayQueVolverAEntrar
+            p.getBoolean("restaurable", false) -> Estado.HayCopiaParaRestaurar
             p.getString("error", null) != null -> Estado.Error(p.getString("error", "")!!)
             p.getString("ultima", null) != null -> Estado.AlDia(LocalDateTime.parse(p.getString("ultima", null)))
             else -> Estado.Copiando
@@ -103,7 +112,7 @@ object Sincronizar {
         programar(ctx, inmediata = true)
     }
 
-    /** Deja de copiar. La hoja sigue en su Drive; si vuelve a conectar, se crea una nueva. */
+    /** Deja de copiar. La hoja sigue en su Drive; si vuelve a conectar, se reutiliza. */
     fun desconectar(ctx: Context) {
         prefs(ctx).edit().clear().apply()
         WorkManager.getInstance(ctx).cancelUniqueWork(TRABAJO)
@@ -137,14 +146,21 @@ object Sincronizar {
             return true
         }
         return try {
-            withContext(Dispatchers.IO) {
-                var id = p.getString("hoja", null)
-                if (id == null || !existe(token, id)) {
-                    val (nuevo, url) = crearHoja(token)
-                    p.edit().putString("hoja", nuevo).putString("url", url).apply()
-                    id = nuevo
+            val protegida = withContext(Dispatchers.IO) {
+                val id = hojaDeTrabajo(ctx, token)
+                // Móvil recién instalado (vacío) y hoja con datos: no la pisamos.
+                if (vacio(ctx) && tieneDatos(token, id)) {
+                    p.edit().putBoolean("restaurable", true).apply()
+                    true
+                } else {
+                    p.edit().putBoolean("restaurable", false).apply()
+                    volcar(ctx, token, id)
+                    false
                 }
-                volcar(ctx, token, id)
+            }
+            if (protegida) {
+                _estado.value = Estado.HayCopiaParaRestaurar
+                return true
             }
             val ahora = LocalDateTime.now().withNano(0)
             p.edit().putString("ultima", ahora.toString()).remove("error").apply()
@@ -161,6 +177,116 @@ object Sincronizar {
         prefs(ctx).edit().putString("error", msg).apply()
         _estado.value = Estado.Error(msg)
         return false
+    }
+
+    /** Hoja guardada; si no, la última "Anillo - mis datos" que creó la app en su Drive; si no, una nueva. */
+    private fun hojaDeTrabajo(ctx: Context, token: String): String {
+        val p = prefs(ctx)
+        p.getString("hoja", null)?.let { if (existe(token, it)) return it }
+        val encontrada = buscarHoja(token)
+        val (id, url) = encontrada ?: crearHoja(token)
+        p.edit().putString("hoja", id).putString("url", url).apply()
+        return id
+    }
+
+    private suspend fun vacio(ctx: Context): Boolean {
+        val dao = AnilloDb.get(ctx).dao()
+        return dao.todosAnillos().isEmpty() && dao.todasIncidencias().isEmpty() && dao.todoDiario().isEmpty()
+    }
+
+    /**
+     * Sustituye los datos del móvil por los de la hoja. Devuelve null si salió bien, o el motivo del fallo.
+     */
+    suspend fun restaurar(ctx: Context): String? {
+        val p = prefs(ctx)
+        if (!conectada(ctx)) return "Primero conecta con Google."
+        _estado.value = Estado.Restaurando
+        val token = try {
+            val r = Identity.getAuthorizationClient(ctx).authorize(peticion()).await()
+            if (r.hasResolution()) null else r.accessToken
+        } catch (e: Exception) { null }
+        if (token == null) {
+            cargar(ctx)
+            return "Google pide volver a conectar."
+        }
+        return try {
+            val datos = withContext(Dispatchers.IO) { leer(token, hojaDeTrabajo(ctx, token)) }
+            val db = AnilloDb.get(ctx)
+            val dao = db.dao()
+            db.withTransaction {
+                dao.borrarIncidencias(); dao.borrarAnillos(); dao.borrarDiario()
+                dao.insertarAnillos(datos.anillos)
+                dao.insertarIncidencias(datos.incidencias)
+                dao.insertarDiario(datos.diario)
+            }
+            p.edit().putBoolean("restaurable", false).apply()
+            app.anillo.alarm.Alarmas.reprogramar(ctx)
+            val ahora = LocalDateTime.now().withNano(0)
+            p.edit().putString("ultima", ahora.toString()).remove("error").apply()
+            _estado.value = Estado.AlDia(ahora)
+            null
+        } catch (e: Exception) {
+            cargar(ctx)
+            "No se pudo leer la hoja: ${e.message}"
+        }
+    }
+
+    private class Datos(val anillos: List<Anillo>, val incidencias: List<Incidencia>, val diario: List<EntradaDiario>)
+
+    private fun leer(token: String, id: String): Datos {
+        val r = llamar(token, "GET", "$API/$id/values:batchGet?ranges=ANILLOS&ranges=INCIDENCIAS&ranges=DIARIO" +
+            "&valueRenderOption=UNFORMATTED_VALUE")
+        val rangos = r.getJSONArray("valueRanges")
+        fun filas(i: Int): List<List<String>> {
+            val v = rangos.getJSONObject(i).optJSONArray("values") ?: return emptyList()
+            return (1 until v.length()).map { f ->
+                val fila = v.getJSONArray(f)
+                (0 until fila.length()).map { c -> fila.get(c).toString().trim() }
+            }.filter { fila -> fila.any { it.isNotEmpty() } }
+        }
+        fun List<String>.at(i: Int) = getOrNull(i) ?: ""
+        fun num(t: String) = t.toDouble().toLong()
+        fun fechaHora(t: String): LocalDateTime? =
+            if (t.isEmpty() || t == "No se sabe") null else LocalDateTime.parse(t.replace(' ', 'T'))
+        fun si(t: String) = t.equals("Sí", true) || t.equals("Si", true) || t.equals("true", true)
+        fun indice(lista: List<String>, t: String) = lista.indexOf(t).coerceAtLeast(0)
+
+        val anillos = filas(0).map {
+            Anillo(id = num(it.at(0)), puestoEl = fechaHora(it.at(1))!!, quitadoEl = fechaHora(it.at(2)), notas = it.at(3))
+        }
+        val incidencias = filas(1).map {
+            Incidencia(
+                id = num(it.at(0)), anilloId = num(it.at(1)), tipo = it.at(2).ifEmpty { "ANILLO_FUERA" },
+                fueraDesde = fechaHora(it.at(3)), reinsertadoEl = fechaHora(it.at(4)),
+                relacionesEnRiesgo = si(it.at(5)), regla = it.at(6).ifEmpty { null },
+                preservativoHasta = fechaHora(it.at(7)), notas = it.at(8),
+            )
+        }
+        val diario = filas(2).map {
+            val animo = ANIMO.indexOf(it.at(3))
+            EntradaDiario(
+                fecha = LocalDate.parse(it.at(0)), sangrado = indice(SANGRADO, it.at(1)), dolor = indice(DOLOR, it.at(2)),
+                animo = if (animo < 0) 0 else animo + 1,
+                sintomas = it.at(4).split(",").map { s -> s.trim() }.filter { s -> s.isNotEmpty() }.joinToString(";"),
+                relaciones = si(it.at(5)), notas = it.at(6),
+            )
+        }
+        return Datos(anillos, incidencias, diario)
+    }
+
+    private fun tieneDatos(token: String, id: String): Boolean {
+        val r = llamar(token, "GET", "$API/$id/values:batchGet?ranges=ANILLOS!A2:A3&ranges=DIARIO!A2:A3")
+        val rangos = r.getJSONArray("valueRanges")
+        return (0 until rangos.length()).any { rangos.getJSONObject(it).has("values") }
+    }
+
+    private fun buscarHoja(token: String): Pair<String, String>? {
+        val q = java.net.URLEncoder.encode(
+            "name = 'Anillo - mis datos' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false", "UTF-8")
+        val r = llamar(token, "GET",
+            "https://www.googleapis.com/drive/v3/files?q=$q&orderBy=modifiedTime%20desc&pageSize=1&fields=files(id,webViewLink)")
+        val f = r.optJSONArray("files")?.optJSONObject(0) ?: return null
+        return f.getString("id") to f.optString("webViewLink", "https://docs.google.com/spreadsheets/d/${f.getString("id")}")
     }
 
     // ---- Google Sheets (API REST, sin librerías extra) ----
