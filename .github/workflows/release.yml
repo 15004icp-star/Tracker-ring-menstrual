@@ -1,10 +1,12 @@
 name: Publicar versión
 
-# Al subir una etiqueta v0.3.0 se compila la APK firmada y se publica como versión de GitHub.
+# Cada vez que cambia main, si la versión del archivo VERSION aún no está publicada,
+# se compila la APK firmada y se publica como versión de GitHub (etiqueta vX.Y.Z).
 # El botón "Buscar actualización" de la app lee la última versión publicada aquí.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,12 +16,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - name: ¿Hay versión nueva?
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "La versión $V ya está publicada: no hay nada que hacer."
+            echo "nueva=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "nueva=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Comprobar la clave de firma
+        if: steps.ver.outputs.nueva == 'true'
         env:
           ANILLO_KEY_PASSWORD: ${{ secrets.ANILLO_KEY_PASSWORD }}
         run: |
@@ -27,16 +38,25 @@ jobs:
             echo "::error::Falta el secreto ANILLO_KEY_PASSWORD: sin él la APK no se puede actualizar encima de la anterior."
             exit 1
           fi
-      - name: Tests del motor de la pauta
-        run: ./gradlew :core:test
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.nueva == 'true'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.ver.outputs.nueva == 'true'
       - name: Compilar APK firmada
+        if: steps.ver.outputs.nueva == 'true'
         env:
           ANILLO_KEY_PASSWORD: ${{ secrets.ANILLO_KEY_PASSWORD }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          ./gradlew :app:assembleRelease -PversionName="$VERSION"
-          cp app/build/outputs/apk/release/app-release.apk "anillo-$VERSION.apk"
+          ./gradlew :core:test :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "anillo-${{ steps.ver.outputs.version }}.apk"
       - uses: softprops/action-gh-release@v2
+        if: steps.ver.outputs.nueva == 'true'
         with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: Anillo ${{ steps.ver.outputs.version }}
           files: anillo-*.apk
           generate_release_notes: true

@@ -16,8 +16,9 @@ Todo se guarda en el móvil (Room). La sincronización con Google Sheets queda p
 
 - **Versiones publicadas**: en [Releases](../../releases) está la APK firmada de cada versión.
   Desde la app, *Avisos › Acerca de › Buscar actualización* la descarga e instala.
-- **Publicar una versión nueva**: crea una etiqueta `vX.Y.Z` (por ejemplo `v0.3.0`) en `main`.
-  El workflow "Publicar versión" compila, firma y publica la APK.
+- **Publicar una versión nueva**: sube el número del archivo `VERSION` (por ejemplo a `0.3.0`)
+  y llévalo a `main`. El workflow "Publicar versión" compila, firma y publica la APK con la
+  etiqueta `v0.3.0`. Si esa versión ya existe, no hace nada.
 - **Cada push a `main`** compila también la APK (pestaña Actions, artefacto `anillo-apk`).
 
 ### Firma
