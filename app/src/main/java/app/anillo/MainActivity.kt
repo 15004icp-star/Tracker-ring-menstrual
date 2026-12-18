@@ -23,6 +23,7 @@ import app.anillo.ui.Ruta
 import app.anillo.ui.screens.PantallaAcercaDe
 import app.anillo.ui.screens.PantallaAvisos
 import app.anillo.ui.screens.PantallaCalendario
+import app.anillo.ui.screens.PantallaDiario
 import app.anillo.ui.screens.PantallaFuera
 import app.anillo.ui.screens.PantallaHoy
 import app.anillo.ui.theme.C
@@ -49,14 +50,19 @@ class MainActivity : ComponentActivity() {
                         restoreState = true
                     }
                 }
+                val abrirDiario: (java.time.LocalDate) -> Unit = { f -> nav.navigate("diario/$f") }
                 Scaffold(
                     containerColor = C.fondo,
                     bottomBar = { BarraInferior(actual, ir) },
                 ) { pad ->
                     Box(Modifier.fillMaxSize().padding(pad)) {
                         NavHost(nav, startDestination = Ruta.HOY.ruta) {
-                            composable(Ruta.HOY.ruta) { PantallaHoy(vm, ir) }
-                            composable(Ruta.CALENDARIO.ruta) { PantallaCalendario(vm) }
+                            composable(Ruta.HOY.ruta) { PantallaHoy(vm, ir, abrirDiario) }
+                            composable(Ruta.CALENDARIO.ruta) { PantallaCalendario(vm, abrirDiario) }
+                            composable("diario/{fecha}") { e ->
+                                val fecha = java.time.LocalDate.parse(e.arguments?.getString("fecha"))
+                                PantallaDiario(vm, fecha) { nav.popBackStack() }
+                            }
                             composable(Ruta.FUERA.ruta) { PantallaFuera(vm) }
                             composable(Ruta.AVISOS.ruta) { PantallaAvisos(vm) { nav.navigate("acerca") } }
                             composable("acerca") { PantallaAcercaDe { nav.popBackStack() } }
