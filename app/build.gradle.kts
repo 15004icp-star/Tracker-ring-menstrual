@@ -7,8 +7,9 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
-// Versión: se pasa con -PversionName=0.3.0 (la saca el workflow de la etiqueta v0.3.0).
-val nombreVersion = (findProperty("versionName") as String?) ?: "0.2.0"
+// Versión: la del archivo VERSION de la raíz (se puede forzar con -PversionName=0.3.0).
+val nombreVersion = (findProperty("versionName") as String?)
+    ?: rootProject.file("VERSION").readText().trim()
 val codigoVersion = nombreVersion.split(".").map { it.toIntOrNull() ?: 0 }
     .let { (it.getOrElse(0) { 0 } * 10000) + (it.getOrElse(1) { 0 } * 100) + it.getOrElse(2) { 0 } }
 
