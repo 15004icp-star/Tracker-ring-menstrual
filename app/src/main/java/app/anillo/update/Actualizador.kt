@@ -25,24 +25,58 @@ object Actualizador {
 
     /** null = ya tienes la última versión. Lanza excepción si no hay conexión. */
     suspend fun buscar(versionActual: String): VersionNueva? = withContext(Dispatchers.IO) {
+        // La API de GitHub sin cuenta admite 60 consultas por hora y por IP. Con datos móviles
+        // la IP se comparte con muchos clientes y responde 403. Entonces miramos la web normal.
+        val v = try {
+            porApi()
+        } catch (e: LimiteGitHub) {
+            porWeb()
+        } ?: return@withContext null
+        if (comparar(v.nombre, versionActual) <= 0) null else v
+    }
+
+    private class LimiteGitHub : Exception()
+
+    private fun porApi(): VersionNueva? {
         val con = (URL(API).openConnection() as HttpURLConnection).apply {
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "Anillo-app")
             connectTimeout = 10_000
             readTimeout = 10_000
         }
         try {
-            if (con.responseCode == 404) return@withContext null // aún no hay ninguna versión publicada
+            if (con.responseCode == 404) return null // aún no hay ninguna versión publicada
+            if (con.responseCode == 403 || con.responseCode == 429) throw LimiteGitHub()
             if (con.responseCode != 200) error("GitHub respondió ${con.responseCode}")
             val json = JSONObject(con.inputStream.bufferedReader().use { it.readText() })
             val nombre = json.getString("tag_name").removePrefix("v")
-            if (comparar(nombre, versionActual) <= 0) return@withContext null
             val assets = json.getJSONArray("assets")
             var url: String? = null
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.getString("name").endsWith(".apk")) url = a.getString("browser_download_url")
             }
-            VersionNueva(nombre, json.optString("body").trim(), url ?: error("La versión $nombre no trae APK"))
+            return VersionNueva(nombre, json.optString("body").trim(), url ?: error("La versión $nombre no trae APK"))
+        } finally {
+            con.disconnect()
+        }
+    }
+
+    /** github.com/…/releases/latest redirige a …/tag/vX.Y.Z; la APK sigue el nombre anillo-X.Y.Z.apk. */
+    private fun porWeb(): VersionNueva? {
+        val con = (URL("https://github.com/$REPO/releases/latest").openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            requestMethod = "HEAD"
+            setRequestProperty("User-Agent", "Anillo-app")
+            connectTimeout = 10_000
+            readTimeout = 10_000
+        }
+        try {
+            val destino = con.getHeaderField("Location") ?: error("GitHub respondió ${con.responseCode}")
+            val etiqueta = destino.substringAfterLast("/tag/", "")
+            if (etiqueta.isEmpty()) return null // aún no hay ninguna versión publicada
+            val nombre = etiqueta.removePrefix("v")
+            return VersionNueva(nombre, "", "https://github.com/$REPO/releases/download/$etiqueta/anillo-$nombre.apk")
         } finally {
             con.disconnect()
         }
@@ -55,6 +89,7 @@ object Actualizador {
         val destino = File(dir, "anillo-${v.nombre}.apk")
         val con = (URL(v.urlApk).openConnection() as HttpURLConnection).apply {
             instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "Anillo-app")
             connectTimeout = 15_000
             readTimeout = 30_000
         }
