@@ -66,16 +66,19 @@ class AnilloViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun reprogramar() = viewModelScope.launch { Alarmas.reprogramar(getApplication()) }
 
+    /** Si la fecha es antigua (el ciclo ya iba empezado), se avanza según la pauta hasta hoy. */
     fun ponerAnillo(cuando: LocalDateTime) = viewModelScope.launch {
-        dao.insertarAnillo(Anillo(puestoEl = cuando))
+        pauta.alDia(cuando, LocalDateTime.now()).forEach { (p, q) -> dao.insertarAnillo(Anillo(puestoEl = p, quitadoEl = q)) }
         Alarmas.reprogramar(getApplication())
     }
 
+    /** Cambia la fecha de puesta y recalcula el ciclo desde ahí, como si se hubiera seguido la pauta. */
     fun corregirPuesto(cuando: LocalDateTime) = viewModelScope.launch {
         val a = dao.actualAhora() ?: return@launch
-        // Si la nueva fecha queda después de la de quitarlo, esa retirada ya no tiene sentido.
-        val quitado = a.quitadoEl?.takeIf { it.isAfter(cuando) }
-        dao.actualizarAnillo(a.copy(puestoEl = cuando, quitadoEl = quitado))
+        val anillos = pauta.alDia(cuando, LocalDateTime.now())
+        val (p0, q0) = anillos.first()
+        dao.actualizarAnillo(a.copy(puestoEl = p0, quitadoEl = q0))
+        anillos.drop(1).forEach { (p, q) -> dao.insertarAnillo(Anillo(puestoEl = p, quitadoEl = q)) }
         Alarmas.reprogramar(getApplication())
     }
 

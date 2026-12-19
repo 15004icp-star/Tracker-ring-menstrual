@@ -175,3 +175,37 @@ class ReglaTresHorasTest {
         assertEquals(0L, regla.restante(fuera, fuera.plusHours(4)).toMinutes())
     }
 }
+
+class AlDiaTest {
+    private val pauta = Pauta()
+
+    // Hans: el ciclo ya iba empezado y se anotó hoy que se puso el 27 nov.
+    @Test
+    fun cicloEmpezadoAvanzaConLasFechasAnotadas() {
+        val p = LocalDateTime.of(2026, 11, 27, 21, 0)
+        val hoy = LocalDateTime.of(2026, 12, 19, 15, 55)
+        val anillos = pauta.alDia(p, hoy)
+        assertEquals(listOf(p to LocalDateTime.of(2026, 12, 18, 21, 0)), anillos)
+        val e = pauta.estado(p, anillos.last().second, hoy)
+        assertEquals(Fase.DESCANSO, e.fase)
+        assertEquals(LocalDateTime.of(2026, 12, 25, 21, 0), e.proximoEvento.cuando)
+        assertEquals(22, e.diaQuitar)
+        assertEquals(28, e.diasDelCiclo)
+    }
+
+    @Test
+    fun cicloEmpezadoHaceVariosMeses() {
+        val p = LocalDateTime.of(2026, 10, 2, 21, 0)
+        val anillos = pauta.alDia(p, LocalDateTime.of(2026, 12, 19, 15, 55))
+        // 2 oct, 30 oct, 27 nov: el actual es el del 27 nov, ya quitado el 18 dic.
+        assertEquals(3, anillos.size)
+        assertEquals(LocalDateTime.of(2026, 11, 27, 21, 0), anillos.last().first)
+        assertEquals(LocalDateTime.of(2026, 12, 18, 21, 0), anillos.last().second)
+    }
+
+    @Test
+    fun anilloRecienteSiguePuesto() {
+        val p = LocalDateTime.of(2026, 12, 10, 21, 0)
+        assertEquals(listOf(p to null), pauta.alDia(p, LocalDateTime.of(2026, 12, 19, 15, 55)))
+    }
+}

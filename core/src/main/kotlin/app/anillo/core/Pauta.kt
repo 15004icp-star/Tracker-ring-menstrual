@@ -77,6 +77,25 @@ class Pauta(private val config: Config = Config()) {
         }
     }
 
+    /**
+     * Anillo puesto en el pasado (el ciclo ya iba empezado cuando se anotó): se supone que se
+     * siguió la pauta y se avanza hasta [ahora]. Devuelve cada anillo (puesto, quitado o null si
+     * sigue puesto), el último es el actual.
+     */
+    fun alDia(puestoEl: LocalDateTime, ahora: LocalDateTime): List<Pair<LocalDateTime, LocalDateTime?>> {
+        val anillos = mutableListOf<Pair<LocalDateTime, LocalDateTime?>>()
+        var p = puestoEl
+        repeat(120) {
+            val q = quitarEl(p)
+            if (ahora.isBefore(q)) return anillos.apply { add(p to null) }
+            val siguiente = ponerNuevoEl(p)
+            anillos += p to q
+            if (ahora.isBefore(siguiente)) return anillos
+            p = siguiente
+        }
+        return anillos
+    }
+
     /** Día del ciclo, empezando en 1 el día en que se puso el anillo. */
     fun diaCiclo(puestoEl: LocalDateTime, ahora: LocalDateTime): Int =
         ChronoUnit.DAYS.between(puestoEl.toLocalDate(), ahora.toLocalDate()).toInt() + 1
