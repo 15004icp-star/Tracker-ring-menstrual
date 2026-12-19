@@ -73,7 +73,9 @@ class AnilloViewModel(app: Application) : AndroidViewModel(app) {
 
     fun corregirPuesto(cuando: LocalDateTime) = viewModelScope.launch {
         val a = dao.actualAhora() ?: return@launch
-        dao.actualizarAnillo(a.copy(puestoEl = cuando))
+        // Si la nueva fecha queda después de la de quitarlo, esa retirada ya no tiene sentido.
+        val quitado = a.quitadoEl?.takeIf { it.isAfter(cuando) }
+        dao.actualizarAnillo(a.copy(puestoEl = cuando, quitadoEl = quitado))
         Alarmas.reprogramar(getApplication())
     }
 
