@@ -16,6 +16,12 @@ data class Config(
     val horasMaxFuera: Long = 3,
     val diasMaxUso: Int = 28,
     val horaAviso: LocalTime = LocalTime.of(21, 0),
+    /**
+     * true: el anillo nuevo va siempre el mismo día de la semana (4 semanas después del anterior);
+     * si se quitó tarde, el descanso se acorta. false: 7 días después de quitarlo de verdad.
+     * En los dos casos, nunca más de [diasDescanso] días sin anillo.
+     */
+    val diaFijo: Boolean = true,
 ) {
     val diasCiclo: Int get() = diasConAnillo + diasDescanso
 }
@@ -35,6 +41,10 @@ data class EstadoHoy(
     val diasHastaEvento: Long,
     /** Regla que aplica si la pauta se ha salido de lo normal (R5, R7), o null. */
     val avisoRegla: Regla?,
+    /** Día del ciclo en que se quitó (o toca quitarlo): desde ahí, descanso. */
+    val diaQuitar: Int = 22,
+    /** Días que dura este ciclo, del día de poner al día del anillo siguiente (normalmente 28). */
+    val diasDelCiclo: Int = 28,
 )
 
 /**
@@ -52,13 +62,33 @@ class Pauta(private val config: Config = Config()) {
     fun ponerNuevoEl(puestoEl: LocalDateTime): LocalDateTime =
         puestoEl.plusDays(config.diasCiclo.toLong())
 
+    /**
+     * Cuándo va el anillo nuevo una vez quitado el actual, a la [hora] de los avisos.
+     * Nunca deja más de [Config.diasDescanso] días sin anillo.
+     */
+    fun ponerTrasQuitar(puestoEl: LocalDateTime, quitadoEl: LocalDateTime, hora: LocalTime = config.horaAviso): LocalDateTime {
+        val limite = quitadoEl.plusDays(config.diasDescanso.toLong())
+        val dia = if (config.diaFijo) minOf(ponerNuevoEl(puestoEl).toLocalDate(), limite.toLocalDate()) else limite.toLocalDate()
+        val propuesto = dia.atTime(hora)
+        return when {
+            propuesto.isAfter(limite) -> limite
+            propuesto.isBefore(quitadoEl) -> quitadoEl // se quitó pasado el día 28 (R7): el nuevo, ya
+            else -> propuesto
+        }
+    }
+
     /** Día del ciclo, empezando en 1 el día en que se puso el anillo. */
     fun diaCiclo(puestoEl: LocalDateTime, ahora: LocalDateTime): Int =
         ChronoUnit.DAYS.between(puestoEl.toLocalDate(), ahora.toLocalDate()).toInt() + 1
 
     fun semana(diaCiclo: Int): Int = ((diaCiclo - 1) / 7) + 1
 
-    fun estado(puestoEl: LocalDateTime, quitadoEl: LocalDateTime?, ahora: LocalDateTime): EstadoHoy {
+    fun estado(
+        puestoEl: LocalDateTime,
+        quitadoEl: LocalDateTime?,
+        ahora: LocalDateTime,
+        hora: LocalTime = config.horaAviso,
+    ): EstadoHoy {
         val dia = diaCiclo(puestoEl, ahora)
         val quitar = quitarEl(puestoEl)
 
@@ -71,18 +101,22 @@ class Pauta(private val config: Config = Config()) {
                 fase == Fase.USO_ALARGADO -> Regla.R6
                 else -> null
             }
+            // Si ya se pasó la fecha, se cuenta como si se quitara ahora.
+            val quitarPrevisto = maxOf(quitar, ahora)
+            val poner = ponerTrasQuitar(puestoEl, quitarPrevisto, hora)
             val evento = Evento(TipoEvento.QUITAR, quitar)
-            return EstadoHoy(dia, semana(dia), fase, evento, diasEntre(ahora, quitar), aviso)
+            return EstadoHoy(dia, semana(dia), fase, evento, diasEntre(ahora, quitar), aviso,
+                diaQuitar = diaCiclo(puestoEl, quitarPrevisto), diasDelCiclo = diaCiclo(puestoEl, poner) - 1)
         }
 
-        // Semana de descanso: cuenta desde que se quitó.
+        // Semana de descanso.
         val limite = quitadoEl.plusDays(config.diasDescanso.toLong())
-        // R6: tras quitarlo (aunque sea tarde) se hace la semana de descanso completa.
-        val ponerReal = limite
+        val ponerReal = ponerTrasQuitar(puestoEl, quitadoEl, hora)
         val fase = if (ahora.isAfter(limite)) Fase.DESCANSO_ALARGADO else Fase.DESCANSO
         val aviso = if (fase == Fase.DESCANSO_ALARGADO) Regla.R5 else null
         val evento = Evento(TipoEvento.PONER, ponerReal)
-        return EstadoHoy(dia, semana(dia), fase, evento, diasEntre(ahora, ponerReal), aviso)
+        return EstadoHoy(dia, semana(dia), fase, evento, diasEntre(ahora, ponerReal), aviso,
+            diaQuitar = diaCiclo(puestoEl, quitadoEl), diasDelCiclo = diaCiclo(puestoEl, ponerReal) - 1)
     }
 
     /**
@@ -91,7 +125,7 @@ class Pauta(private val config: Config = Config()) {
      * Usa los datos reales, igual que [estado], para que Calendario y Hoy digan lo mismo:
      * - del día que se puso hasta el día que se quitó (o se debe quitar) va PUESTO;
      * - si ya pasó la fecha y no se ha quitado, sigue PUESTO hasta hoy y QUITAR cae hoy;
-     * - después, 7 días de DESCANSO y el anillo siguiente, y desde ahí ciclos de 28 días previstos.
+     * - después DESCANSO hasta el anillo siguiente ([ponerTrasQuitar]), y desde ahí ciclos de 28 días previstos.
      */
     fun marcasDelMes(
         puestoEl: LocalDateTime,
@@ -103,7 +137,8 @@ class Pauta(private val config: Config = Config()) {
         val puesto = puestoEl.toLocalDate()
         val previsto = quitarEl(puestoEl).toLocalDate()
         val quitar = quitadoEl?.toLocalDate() ?: maxOf(previsto, hoy)
-        val siguiente = quitar.plusDays(config.diasDescanso.toLong())
+        val quitarHora = quitadoEl ?: maxOf(quitarEl(puestoEl), hoy.atTime(puestoEl.toLocalTime()))
+        val siguiente = ponerTrasQuitar(puestoEl, quitarHora).toLocalDate()
 
         val resultado = mutableMapOf<LocalDate, MarcaDia>()
         var d = LocalDate.of(anio, mes, 1)

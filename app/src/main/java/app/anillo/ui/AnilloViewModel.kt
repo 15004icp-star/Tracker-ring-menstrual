@@ -79,6 +79,13 @@ class AnilloViewModel(app: Application) : AndroidViewModel(app) {
         Alarmas.reprogramar(getApplication())
     }
 
+    fun corregirQuitado(cuando: LocalDateTime) = viewModelScope.launch {
+        val a = dao.actualAhora() ?: return@launch
+        if (cuando.isBefore(a.puestoEl)) return@launch // no puede quitarse antes de ponerse
+        dao.actualizarAnillo(a.copy(quitadoEl = cuando))
+        Alarmas.reprogramar(getApplication())
+    }
+
     fun quitarAnillo(cuando: LocalDateTime) = viewModelScope.launch {
         val a = dao.actualAhora() ?: return@launch
         dao.actualizarAnillo(a.copy(quitadoEl = cuando))

@@ -74,7 +74,9 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time
             return@Column
         }
 
-        val estado = vm.pauta.estado(a.puestoEl, a.quitadoEl, ahora)
+        val estado = vm.pauta.estado(a.puestoEl, a.quitadoEl, ahora, ajustes.horaAviso)
+        // El aviso de quitar suena a la hora de los avisos; el de poner, a la hora calculada (nunca más de 7 días sin anillo).
+        val horaEvento = if (estado.proximoEvento.tipo == TipoEvento.PONER) estado.proximoEvento.cuando.hora() else ajustes.horaAviso.hora()
         val enDescanso = estado.fase == Fase.DESCANSO || estado.fase == Fase.DESCANSO_ALARGADO
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -92,7 +94,7 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time
                 modifier = Modifier.background(fondo, RoundedCornerShape(50)).padding(horizontal = 12.dp, vertical = 6.dp))
         }
 
-        AnilloDeDias(diaHoy = estado.diaCiclo, diasPuesto = 21) {
+        AnilloDeDias(diaHoy = estado.diaCiclo, diaQuitar = estado.diaQuitar, total = estado.diasDelCiclo) {
             Text(ahora.diaLargo(), fontSize = 13.sp, color = C.tinta, fontWeight = FontWeight.SemiBold)
             val accion = if (estado.proximoEvento.tipo == TipoEvento.QUITAR) "Quitar el anillo" else "Poner anillo nuevo"
             val cuando = when {
@@ -103,7 +105,7 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time
             }
             Text(accion, fontSize = 13.sp, color = C.tinta, fontWeight = FontWeight.Bold)
             Text(cuando, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = C.tinta, textAlign = TextAlign.Center)
-            Text(estado.proximoEvento.cuando.dia() + " · " + ajustes.horaAviso.hora(), fontSize = 12.sp, color = C.tinta)
+            Text(estado.proximoEvento.cuando.dia() + " · " + horaEvento, fontSize = 12.sp, color = C.tinta)
             val etiqueta = if (enDescanso) "Descanso" else "Día ${estado.diaCiclo} de 21"
             Text(etiqueta, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = C.tinta,
                 modifier = Modifier.padding(top = 4.dp).background(Color.White.copy(alpha = 0.7f), RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
@@ -138,7 +140,7 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time
         Tarjeta {
             Text("Próximo aviso · alarma del móvil", fontSize = 12.sp, color = C.gris, fontWeight = FontWeight.SemiBold)
             val accion = if (estado.proximoEvento.tipo == TipoEvento.QUITAR) "Quitar anillo" else "Poner anillo nuevo"
-            Text("${estado.proximoEvento.cuando.dia()}, ${ajustes.horaAviso.hora()} · $accion", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("${estado.proximoEvento.cuando.dia()}, $horaEvento · $accion", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
         }
         Spacer(Modifier.height(8.dp))
     }
@@ -146,19 +148,21 @@ fun PantallaHoy(vm: AnilloViewModel, ir: (Ruta) -> Unit, abrirDiario: (java.time
 
 /** El anillo de 28 días: rosa con el anillo puesto, lila en descanso, ciruela hoy. */
 @Composable
-fun AnilloDeDias(diaHoy: Int, diasPuesto: Int, centro: @Composable () -> Unit) {
+fun AnilloDeDias(diaHoy: Int, diaQuitar: Int, total: Int, centro: @Composable () -> Unit) {
+    // Un círculo por día del ciclo real: puesto hasta el día de quitar, descanso hasta el anillo nuevo.
+    val dias = total.coerceIn(diaQuitar.coerceAtLeast(1), 42)
     val lado = 310
     val radio = 133.0
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Box(Modifier.size(lado.dp)) {
-            for (n in 1..28) {
-                val angulo = (n - 1) / 28.0 * 2 * Math.PI
+            for (n in 1..dias) {
+                val angulo = (n - 1) / dias.toDouble() * 2 * Math.PI
                 val esHoy = n == diaHoy
                 val tam = if (esHoy) 40 else 30
                 val (fondo, texto) = when {
                     esHoy -> C.tinta to Color.White
-                    n <= diasPuesto && n < diaHoy -> C.rosa to Color.White
-                    n <= diasPuesto -> C.rosaTinte to C.rosaOscuro
+                    n < diaQuitar && n < diaHoy -> C.rosa to Color.White
+                    n < diaQuitar -> C.rosaTinte to C.rosaOscuro
                     n < diaHoy -> C.lilaClaro to Color.White
                     else -> C.lilaTinte to C.lilaTexto
                 }

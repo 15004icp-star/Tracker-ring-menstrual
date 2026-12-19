@@ -58,9 +58,9 @@ object Alarmas {
                 programar(ctx, TipoAlarma.MANANA, manana, "Comprueba que sigue en su sitio.", ahora)
             }
         } else {
-            val poner = anillo.quitadoEl.plusDays(7).toLocalDate().atTime(hora)
-            if (ajustes.poner) programar(ctx, TipoAlarma.PONER, poner, "Pon el anillo nuevo hoy a las $hora, aunque sigas con la regla.", ahora)
-            if (ajustes.vispera) programar(ctx, TipoAlarma.VISPERA_PONER, poner.minusDays(1), "Mañana a las $hora toca el anillo nuevo.", ahora)
+            val poner = pauta.ponerTrasQuitar(anillo.puestoEl, anillo.quitadoEl, hora)
+            if (ajustes.poner) programar(ctx, TipoAlarma.PONER, poner, "Pon el anillo nuevo hoy a las ${poner.toLocalTime()}, aunque sigas con la regla.", ahora)
+            if (ajustes.vispera) programar(ctx, TipoAlarma.VISPERA_PONER, poner.minusDays(1), "Mañana a las ${poner.toLocalTime()} toca el anillo nuevo.", ahora)
         }
 
         val abierta = dao.incidenciaAbiertaAhora()

@@ -48,11 +48,30 @@ class PautaTest {
     }
 
     @Test
-    fun quitadoTardeHaceDescansoCompleto() {
-        // R6: se lo quitó el día 24, así que el nuevo va 7 días después de quitarlo.
+    fun quitadoTardeMantieneElDiaFijo() {
+        // Se lo quitó el día 24: el nuevo sigue yendo el día 29 (descanso más corto).
         val quitado = LocalDateTime.of(2026, 12, 24, 21, 0)
         val e = pauta.estado(puesto, quitado, LocalDateTime.of(2026, 12, 25, 9, 0))
+        assertEquals(LocalDateTime.of(2026, 12, 29, 21, 0), e.proximoEvento.cuando)
+        assertEquals(24, e.diaQuitar)
+        assertEquals(28, e.diasDelCiclo)
+    }
+
+    @Test
+    fun conDescansoCompletoVaSieteDiasDespues() {
+        val p = Pauta(Config(diaFijo = false))
+        val quitado = LocalDateTime.of(2026, 12, 24, 21, 0)
+        val e = p.estado(puesto, quitado, LocalDateTime.of(2026, 12, 25, 9, 0))
         assertEquals(LocalDateTime.of(2026, 12, 31, 21, 0), e.proximoEvento.cuando)
+        assertEquals(30, e.diasDelCiclo)
+    }
+
+    @Test
+    fun nuncaMasDeSieteDiasSinAnillo() {
+        // Quitado pronto (día 15 por la mañana): el nuevo no puede esperar al día 29.
+        val quitado = LocalDateTime.of(2026, 12, 15, 8, 0)
+        val poner = pauta.ponerTrasQuitar(puesto, quitado)
+        assertEquals(LocalDateTime.of(2026, 12, 22, 8, 0), poner)
     }
 
     @Test
@@ -77,7 +96,7 @@ class PautaTest {
         assertEquals(MarcaDia.PUESTO, m[java.time.LocalDate.of(2026, 12, 18)])
         assertEquals(MarcaDia.QUITAR, m[hoy.toLocalDate()])
         assertEquals(MarcaDia.DESCANSO, m[java.time.LocalDate.of(2026, 12, 20)])
-        assertEquals(MarcaDia.PONER, m[java.time.LocalDate.of(2026, 12, 26)])
+        assertEquals(MarcaDia.PONER, m[java.time.LocalDate.of(2026, 12, 25)])
     }
 
     @Test
@@ -91,6 +110,24 @@ class PautaTest {
         assertEquals(MarcaDia.QUITAR, m[quitado.toLocalDate()])
         assertEquals(MarcaDia.DESCANSO, m[hoy.toLocalDate()])
         assertEquals(MarcaDia.PONER, m[e.proximoEvento.cuando.toLocalDate()])
+    }
+
+    // Caso exacto de la captura de Hans: puesto vie 27 nov 21:00, quitado sáb 19 dic 08:33.
+    @Test
+    fun casoHansAnilloNuevoElViernes25() {
+        val p = LocalDateTime.of(2026, 11, 27, 21, 0)
+        val quitado = LocalDateTime.of(2026, 12, 19, 8, 33)
+        val hoy = LocalDateTime.of(2026, 12, 19, 15, 44)
+        val e = pauta.estado(p, quitado, hoy)
+        assertEquals(LocalDateTime.of(2026, 12, 25, 21, 0), e.proximoEvento.cuando)
+        assertEquals(6, e.diasHastaEvento)
+        assertEquals(23, e.diaQuitar)
+        assertEquals(28, e.diasDelCiclo)
+        val m = pauta.marcasDelMes(p, quitado, hoy.toLocalDate(), 2026, 12)
+        assertEquals(MarcaDia.PUESTO, m[java.time.LocalDate.of(2026, 12, 18)])
+        assertEquals(MarcaDia.QUITAR, m[java.time.LocalDate.of(2026, 12, 19)])
+        assertEquals(MarcaDia.DESCANSO, m[java.time.LocalDate.of(2026, 12, 24)])
+        assertEquals(MarcaDia.PONER, m[java.time.LocalDate.of(2026, 12, 25)])
     }
 }
 
