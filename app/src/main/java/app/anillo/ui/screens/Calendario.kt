@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -135,16 +136,21 @@ fun PantallaCalendario(vm: AnilloViewModel, abrirDiario: (java.time.LocalDate) -
         }
 
         if (a != null) {
-            val estado = vm.pauta.estado(a.puestoEl, a.quitadoEl, ahora)
+            val estado = vm.pauta.estado(a.puestoEl, a.quitadoEl, ahora, ajustes.horaAviso)
             Tarjeta {
                 Text("Puesto el ${a.puestoEl.dia()} a las ${a.puestoEl.hora()}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                 a.quitadoEl?.let { q ->
                     Text("Quitado el ${q.dia()} a las ${q.hora()}", fontSize = 13.sp, color = C.gris)
                 }
                 val que = if (a.quitadoEl == null) "Quitar" else "Poner anillo nuevo"
-                Text("$que: ${estado.proximoEvento.cuando.dia()}, ${ajustes.horaAviso.hora()}", fontSize = 13.sp, color = C.gris)
+                Text("$que: ${estado.proximoEvento.cuando.dia()}, ${if (a.quitadoEl == null) ajustes.horaAviso.hora() else estado.proximoEvento.cuando.hora()}", fontSize = 13.sp, color = C.gris)
             }
             BotonPildora("Corregir fecha de inserción", { elegirFechaHora(ctx, a.puestoEl) { vm.corregirPuesto(it) } })
+            a.quitadoEl?.let { q ->
+                TextButton(onClick = { elegirFechaHora(ctx, q) { vm.corregirQuitado(it) } }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Corregir fecha de quitar", color = C.rosaOscuro, fontWeight = FontWeight.ExtraBold)
+                }
+            }
         }
     }
 }
