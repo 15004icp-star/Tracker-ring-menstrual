@@ -67,7 +67,7 @@ fun PantallaCalendario(vm: AnilloViewModel, abrirDiario: (java.time.LocalDate) -
         Text("Toca un día para anotar en el diario.", fontSize = 13.sp, color = C.gris, modifier = Modifier.padding(horizontal = 8.dp))
 
         val a = anillo
-        val marcas = if (a != null) vm.pauta.marcasDelMes(a.puestoEl, mes.year, mes.monthValue) else emptyMap()
+        val marcas = if (a != null) vm.pauta.marcasDelMes(a.puestoEl, a.quitadoEl, ahora.toLocalDate(), mes.year, mes.monthValue) else emptyMap()
         val conIncidencia = incidencias.mapNotNull { it.fueraDesde?.toLocalDate() }.toSet()
         val hoy = ahora.toLocalDate()
 
@@ -138,6 +138,9 @@ fun PantallaCalendario(vm: AnilloViewModel, abrirDiario: (java.time.LocalDate) -
             val estado = vm.pauta.estado(a.puestoEl, a.quitadoEl, ahora)
             Tarjeta {
                 Text("Puesto el ${a.puestoEl.dia()} a las ${a.puestoEl.hora()}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                a.quitadoEl?.let { q ->
+                    Text("Quitado el ${q.dia()} a las ${q.hora()}", fontSize = 13.sp, color = C.gris)
+                }
                 val que = if (a.quitadoEl == null) "Quitar" else "Poner anillo nuevo"
                 Text("$que: ${estado.proximoEvento.cuando.dia()}, ${ajustes.horaAviso.hora()}", fontSize = 13.sp, color = C.gris)
             }

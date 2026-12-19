@@ -57,12 +57,40 @@ class PautaTest {
 
     @Test
     fun marcasDiciembre() {
-        val m = pauta.marcasDelMes(puesto, 2026, 12)
+        val m = pauta.marcasDelMes(puesto, null, puesto.toLocalDate(), 2026, 12)
         assertEquals(MarcaDia.PONER, m[puesto.toLocalDate()])
         assertEquals(MarcaDia.PUESTO, m[puesto.toLocalDate().plusDays(17)])
         assertEquals(MarcaDia.QUITAR, m[puesto.toLocalDate().plusDays(21)])
         assertEquals(MarcaDia.DESCANSO, m[puesto.toLocalDate().plusDays(25)])
         assertEquals(MarcaDia.PONER, m[puesto.toLocalDate().plusDays(28)])
+    }
+
+    // Caso de Hans: anillo puesto el 27 nov, hoy 19 dic, sin quitar todavía.
+    @Test
+    fun calendarioYHoyCoincidenSiNoSeHaQuitado() {
+        val p = LocalDateTime.of(2026, 11, 27, 21, 0)
+        val hoy = LocalDateTime.of(2026, 12, 19, 14, 48)
+        val e = pauta.estado(p, null, hoy)
+        assertEquals(Fase.USO_ALARGADO, e.fase)
+        val m = pauta.marcasDelMes(p, null, hoy.toLocalDate(), 2026, 12)
+        // Antes, el calendario lo pintaba como descanso aunque siguiera puesto.
+        assertEquals(MarcaDia.PUESTO, m[java.time.LocalDate.of(2026, 12, 18)])
+        assertEquals(MarcaDia.QUITAR, m[hoy.toLocalDate()])
+        assertEquals(MarcaDia.DESCANSO, m[java.time.LocalDate.of(2026, 12, 20)])
+        assertEquals(MarcaDia.PONER, m[java.time.LocalDate.of(2026, 12, 26)])
+    }
+
+    @Test
+    fun calendarioUsaLaFechaRealDeQuitar() {
+        val p = LocalDateTime.of(2026, 11, 27, 21, 0)
+        val quitado = LocalDateTime.of(2026, 12, 18, 21, 0)
+        val hoy = LocalDateTime.of(2026, 12, 19, 14, 48)
+        val e = pauta.estado(p, quitado, hoy)
+        assertEquals(Fase.DESCANSO, e.fase)
+        val m = pauta.marcasDelMes(p, quitado, hoy.toLocalDate(), 2026, 12)
+        assertEquals(MarcaDia.QUITAR, m[quitado.toLocalDate()])
+        assertEquals(MarcaDia.DESCANSO, m[hoy.toLocalDate()])
+        assertEquals(MarcaDia.PONER, m[e.proximoEvento.cuando.toLocalDate()])
     }
 }
 

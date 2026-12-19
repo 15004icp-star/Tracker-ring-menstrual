@@ -85,23 +85,46 @@ class Pauta(private val config: Config = Config()) {
         return EstadoHoy(dia, semana(dia), fase, evento, diasEntre(ahora, ponerReal), aviso)
     }
 
-    /** Días que se ven en el calendario para un mes, con lo que toca cada uno. */
-    fun marcasDelMes(puestoEl: LocalDateTime, anio: Int, mes: Int): Map<LocalDate, MarcaDia> {
-        val primero = LocalDate.of(anio, mes, 1)
+    /**
+     * Días que se ven en el calendario para un mes, con lo que toca cada uno.
+     *
+     * Usa los datos reales, igual que [estado], para que Calendario y Hoy digan lo mismo:
+     * - del día que se puso hasta el día que se quitó (o se debe quitar) va PUESTO;
+     * - si ya pasó la fecha y no se ha quitado, sigue PUESTO hasta hoy y QUITAR cae hoy;
+     * - después, 7 días de DESCANSO y el anillo siguiente, y desde ahí ciclos de 28 días previstos.
+     */
+    fun marcasDelMes(
+        puestoEl: LocalDateTime,
+        quitadoEl: LocalDateTime?,
+        hoy: LocalDate,
+        anio: Int,
+        mes: Int,
+    ): Map<LocalDate, MarcaDia> {
+        val puesto = puestoEl.toLocalDate()
+        val previsto = quitarEl(puestoEl).toLocalDate()
+        val quitar = quitadoEl?.toLocalDate() ?: maxOf(previsto, hoy)
+        val siguiente = quitar.plusDays(config.diasDescanso.toLong())
+
         val resultado = mutableMapOf<LocalDate, MarcaDia>()
-        var d = primero
+        var d = LocalDate.of(anio, mes, 1)
         while (d.monthValue == mes) {
-            val desdeInicio = ChronoUnit.DAYS.between(puestoEl.toLocalDate(), d)
-            if (desdeInicio >= 0) {
-                val diaCiclo = (desdeInicio % config.diasCiclo).toInt() + 1
-                val tipo = when {
-                    diaCiclo == 1 -> MarcaDia.PONER
-                    diaCiclo == config.diasConAnillo + 1 -> MarcaDia.QUITAR
-                    diaCiclo <= config.diasConAnillo -> MarcaDia.PUESTO
-                    else -> MarcaDia.DESCANSO
+            val tipo = when {
+                d.isBefore(puesto) -> null
+                d == puesto -> MarcaDia.PONER
+                d.isBefore(quitar) -> MarcaDia.PUESTO
+                d == quitar -> MarcaDia.QUITAR
+                d.isBefore(siguiente) -> MarcaDia.DESCANSO
+                else -> {
+                    val diaCiclo = (ChronoUnit.DAYS.between(siguiente, d) % config.diasCiclo).toInt() + 1
+                    when {
+                        diaCiclo == 1 -> MarcaDia.PONER
+                        diaCiclo == config.diasConAnillo + 1 -> MarcaDia.QUITAR
+                        diaCiclo <= config.diasConAnillo -> MarcaDia.PUESTO
+                        else -> MarcaDia.DESCANSO
+                    }
                 }
-                resultado[d] = tipo
             }
+            if (tipo != null) resultado[d] = tipo
             d = d.plusDays(1)
         }
         return resultado
